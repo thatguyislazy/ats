@@ -1,75 +1,51 @@
-# React + TypeScript + Vite
+# ATS CV Optimizer
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Free web app that scores a CV against a job description, tailors it to the job **without inventing anything**, and exports a clean, ATS-readable Harvard-format PDF.
 
-Currently, two official plugins are available:
+## How it works
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+| Layer | Where it runs | Cost | What it does |
+|---|---|---|---|
+| 1. Rules + skills dictionary | Browser | Free | Reads the PDF/DOCX, splits it into sections, extracts weighted job keywords, scores the match, switches skill names to the job's wording, reorders skills and bullets, writes a fact-based summary, and gives writing tips |
+| 2. Smart match | Browser (Transformers.js, `all-MiniLM-L6-v2`, ~25 MB, cached) | Free | Matches by meaning ("led a team of 6" ≈ "people management") to rank bullets and spot keywords that are covered in other words |
+| 3. AI polish (optional) | Vercel function → Gemini → Groq → Mimo (first one that works) | Free tiers | Rewrites weak bullets. Every rewrite is fact-checked in the browser (no new numbers, skills or names), retried once with feedback, and the user approves each change |
 
-## React Compiler
+The CV file never leaves the browser. AI polish sends only the selected bullet text, the job title and the keywords. It never sends names or contact details.
 
-The React Compiler is enabled on this template. See [this documentation](https://react.dev/learn/react-compiler) for more information.
+## Project layout
 
-Note: This will impact Vite dev & build performances.
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
-
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
-
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```
+api/                 Vercel serverless functions (API keys live here only)
+  tailor.js          AI polish endpoint with daily per-visitor limit
+  like.js            like counter (JSONBin)
+  _lib/llm.js        free-tier provider fallback chain
+  _lib/ratelimit.js  daily limit (Upstash Redis if configured, else in-memory)
+src/lib/             the engine (framework-free, testable in Node)
+  extract.js         PDF/DOCX → text with line structure
+  parseCV.js         text → structured CV
+  skillsData.js      skills dictionary (canonical name + aliases)
+  keywords.js        job keyword extraction + scoring
+  optimize.js        truthful tailoring + tips
+  semantic.js        in-browser meaning matching
+  agent.js           AI polish loop + fact checker
+  pdf.js             Harvard PDF renderer (jsPDF, real text)
+src/components/      UI
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
+## Run locally
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+```bash
+npm install
+cp .env.example .env   # add keys (all optional)
+npm run dev            # also serves /api/* locally
 ```
+
+## Deploy (Vercel)
+
+1. Import the GitHub repo in Vercel (framework preset: Vite).
+2. Add the variables from `.env.example` under **Settings → Environment Variables**. Don't use the `VITE_` prefix: these must stay server-side.
+3. Deploy. Without any AI key the app still works fully. Only the AI polish card is hidden.
+
+## Growing the skills dictionary
+
+`src/lib/skillsData.js` holds about 350 curated skills. For broader coverage, convert ESCO (free, EU) or O*NET (free, CC BY 4.0) skill lists into the same `"Canonical|alias|alias"` format.

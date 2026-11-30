@@ -2,13 +2,18 @@
 // The ~25 MB model downloads once from Hugging Face and is cached by the browser.
 // Nothing from the CV is sent anywhere. If loading fails, the app simply keeps
 // using keyword matching.
+//
+// Transformers.js is loaded from a CDN at runtime rather than installed from npm:
+// the npm package pulls in onnxruntime-node, whose install step downloads large
+// CUDA binaries on Linux and breaks the Vercel build. The browser never needs it.
 
+const TRANSFORMERS_URL = "https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/transformers.min.js";
 const MODEL = "Xenova/all-MiniLM-L6-v2";
 let extractorPromise = null;
 
 function loadExtractor(onProgress) {
   if (!extractorPromise) {
-    extractorPromise = import("@huggingface/transformers")
+    extractorPromise = import(/* @vite-ignore */ TRANSFORMERS_URL)
       .then(({ pipeline, env }) => {
         env.allowLocalModels = false;
         return pipeline("feature-extraction", MODEL, {

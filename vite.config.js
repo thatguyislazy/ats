@@ -51,6 +51,5 @@ export default defineConfig(({ mode }) => {
     css: {
       postcss: { plugins: [tailwindcss(), autoprefixer()] },
     },
-    optimizeDeps: { exclude: ["@huggingface/transformers"] },
   };
 });
